@@ -5,6 +5,7 @@ import com.lsmtree.model.QueryResponse;
 import com.lsmtree.model.TimeseriesPoint;
 import com.lsmtree.replication.ReplicationManager;
 import com.lsmtree.service.TimeseriesService;
+import com.lsmtree.service.RaftService;
 import com.lsmtree.storage.ReplicatedLSMTree;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +30,9 @@ public class TimeseriesController {
     
     @Autowired
     private TimeseriesService timeseriesService;
+    
+    @Autowired
+    private RaftService raftService;
 
     /**
      * Write a single timeseries point.
@@ -215,6 +219,59 @@ public class TimeseriesController {
         } catch (Exception e) {
             logger.error("Error getting replication stats", e);
             return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /**
+     * Get Raft consensus information.
+     * GET /api/v1/timeseries/raft/status
+     */
+    @GetMapping("/raft/status")
+    public ResponseEntity<Map<String, Object>> getRaftStatus() {
+        try {
+            Map<String, Object> status = new HashMap<>();
+            status.put("isLeader", raftService.isLeader());
+            status.put("state", raftService.getState().toString());
+            status.put("currentTerm", raftService.getCurrentTerm());
+            status.put("lastLogIndex", raftService.getLastLogIndex());
+            status.put("commitIndex", raftService.getCommitIndex());
+            
+            return ResponseEntity.ok(status);
+        } catch (Exception e) {
+            logger.error("Error getting Raft status", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(createErrorResponse("Failed to get Raft status", e.getMessage()));
+        }
+    }
+
+    /**
+     * Append a command to the Raft log (leader only).
+     * POST /api/v1/timeseries/raft/command
+     */
+    @PostMapping("/raft/command")
+    public ResponseEntity<Map<String, Object>> appendCommand(@RequestBody Map<String, Object> request) {
+        try {
+            String command = (String) request.get("command");
+            String data = (String) request.get("data");
+            
+            if (command == null || data == null) {
+                return ResponseEntity.badRequest()
+                        .body(createErrorResponse("Invalid request", "command and data are required"));
+            }
+            
+            Long logIndex = raftService.appendCommand(command, data.getBytes()).get();
+            
+            Map<String, Object> response = new HashMap<>();
+            response.put("status", "success");
+            response.put("logIndex", logIndex);
+            response.put("command", command);
+            
+            return ResponseEntity.ok(response);
+            
+        } catch (Exception e) {
+            logger.error("Error appending command to Raft log", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(createErrorResponse("Failed to append command", e.getMessage()));
         }
     }
 

@@ -3,6 +3,7 @@ package com.lsmtree.cluster;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -21,6 +22,8 @@ public class RaftConsensus {
     
     private final String nodeId;
     private final ClusterMembership membership;
+    private final RaftLog log;
+    private final RaftNetwork network;
     private final AtomicReference<RaftState> state;
     private final AtomicLong currentTerm;
     private final AtomicReference<String> votedFor;
@@ -32,9 +35,11 @@ public class RaftConsensus {
     private volatile long lastElectionTime;
     private volatile boolean electionInProgress;
 
-    public RaftConsensus(String nodeId, ClusterMembership membership) {
+    public RaftConsensus(String nodeId, ClusterMembership membership, RaftLog log, RaftNetwork network) {
         this.nodeId = nodeId;
         this.membership = membership;
+        this.log = log;
+        this.network = network;
         this.state = new AtomicReference<>(RaftState.FOLLOWER);
         this.currentTerm = new AtomicLong(0);
         this.votedFor = new AtomicReference<>(null);
@@ -179,7 +184,7 @@ public class RaftConsensus {
     /**
      * Becomes a follower.
      */
-    private void becomeFollower(long term) {
+    public void becomeFollower(long term) {
         currentTerm.set(term);
         state.set(RaftState.FOLLOWER);
         votedFor.set(null);
@@ -314,17 +319,43 @@ public class RaftConsensus {
     }
 
     /**
-     * Gets the last log term (placeholder implementation).
+     * Appends a command to the log (leader only).
      */
-    private long getLastLogTerm() {
-        return 0; // Would be implemented based on actual log
+    public CompletableFuture<Long> appendCommand(String command, byte[] data) {
+        if (!isLeader()) {
+            return CompletableFuture.completedFuture(-1L);
+        }
+        
+        RaftLog.LogEntry entry = new RaftLog.LogEntry(command, data);
+        long index = log.appendEntry(entry, currentTerm.get());
+        
+        // Replicate to followers
+        replicateToFollowers(entry);
+        
+        return CompletableFuture.completedFuture(index);
     }
 
     /**
-     * Gets the last log index (placeholder implementation).
+     * Replicates a log entry to all followers.
+     */
+    private void replicateToFollowers(RaftLog.LogEntry entry) {
+        // This would be implemented to send append entries to all followers
+        // For now, we'll just log the replication attempt
+        logger.debug("Replicating log entry {} to followers", entry.getIndex());
+    }
+
+    /**
+     * Gets the last log term.
+     */
+    private long getLastLogTerm() {
+        return log.getLastLogTerm();
+    }
+
+    /**
+     * Gets the last log index.
      */
     private long getLastLogIndex() {
-        return 0; // Would be implemented based on actual log
+        return log.getLastLogIndex();
     }
 
     // Request/Response classes for Raft protocol

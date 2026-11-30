@@ -2,6 +2,9 @@ package com.lsmtree.sharding;
 
 import com.lsmtree.cluster.ClusterMembership;
 import com.lsmtree.cluster.RaftConsensus;
+import com.lsmtree.cluster.RaftLog;
+import com.lsmtree.cluster.RaftNetwork;
+import com.lsmtree.sharding.ShardInfo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,7 +26,13 @@ public class ShardRaftConsensus {
     public ShardRaftConsensus(int shardId, String nodeId, ClusterMembership membership) {
         this.shardId = shardId;
         this.nodeId = nodeId;
-        this.raftConsensus = new RaftConsensus(nodeId, membership);
+        
+        // Create RaftLog for this shard
+        RaftLog raftLog = new RaftLog(nodeId + "-shard-" + shardId);
+        
+        // Create a temporary RaftConsensus without network for now
+        // The network will be set up separately to avoid circular dependencies
+        this.raftConsensus = new RaftConsensus(nodeId, membership, raftLog, null);
         this.shardInfo = new AtomicReference<>();
     }
 
